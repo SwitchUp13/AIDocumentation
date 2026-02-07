@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Upload meeting for documentation</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    label { display:block; margin-top: 16px; font-weight: 600; }
+    input, textarea, button { width: 100%; padding: 10px; margin-top: 8px; }
+    textarea { min-height: 120px; }
+    .row { display:flex; gap: 12px; }
+    .row > * { flex:1; }
+    .small { font-size: 0.9rem; opacity: 0.8; margin-top: 8px; }
+    .status { margin-top: 16px; padding: 12px; border: 1px solid #ddd; border-radius: 8px; display:none; }
+  </style>
+</head>
+<body>
+  <h1>Upload meeting audio or notes</h1>
+  <p class="small">Your file is sent securely for processing. Do not upload secrets you don’t want processed.</p>
+
+  <form id="uploadForm">
+    <label for="file">Audio or text file</label>
+    <input id="file" name="file" type="file" required />
+
+    <div class="row">
+      <div>
+        <label for="client_email">Email (optional)</label>
+        <input id="client_email" name="client_email" type="email" placeholder="you@company.com" />
+      </div>
+      <div>
+        <label for="doc_type">Preferred output</label>
+        <select id="doc_type" name="doc_type">
+          <option value="auto" selected>Auto (best fit)</option>
+          <option value="sop">SOP</option>
+          <option value="decision_log">Decision Log</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="context">Context (optional)</label>
+    <textarea id="context" name="context" placeholder="What was the meeting about? Any key names, goals, or constraints?"></textarea>
+
+    <button type="submit">Upload</button>
+  </form>
+
+  <div id="status" class="status"></div>
+
+  <script>
+    // ✅ Set this to your n8n webhook URL (through HTTPS reverse proxy)
+    const N8N_WEBHOOK_URL = "https://YOURDOMAIN.com/webhook/doc-agent/intake";
+
+    const form = document.getElementById("uploadForm");
+    const statusEl = document.getElementById("status");
+
+    function showStatus(msg, ok=true) {
+      statusEl.style.display = "block";
+      statusEl.style.borderColor = ok ? "#cfc" : "#fcc";
+      statusEl.textContent = msg;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const file = document.getElementById("file").files[0];
+      if (!file) return;
+
+      // Light client-side guardrails (server must enforce too)
+      const maxBytes = 200 * 1024 * 1024; // 200MB
+      if (file.size > maxBytes) {
+        showStatus("File too large. Please upload a smaller file.", false);
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("client_email", document.getElementById("client_email").value || "");
+      fd.append("doc_type", document.getElementById("doc_type").value);
+      fd.append("context", document.getElementById("context").value || "");
+
+      showStatus("Uploading…");
+
+      try {
+        const res = await fetch(N8N_WEBHOOK_URL, {
+          method: "POST",
+          body: fd,
+        });
+
+        if (!res.ok) {
+          const text = await res.text();
+          showStatus("Upload failed: " + text, false);
+          return;
+        }
+
+        const json = await res.json();
+        showStatus(`Uploaded! Job ID: ${json.job_id}. We’ll email results if you provided an email.`);
+
+      } catch (err) {
+        showStatus("Upload error: " + err.message, false);
+      }
+    });
+  </script>
+</body>
+</html>
